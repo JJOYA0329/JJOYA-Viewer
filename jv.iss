@@ -58,7 +58,6 @@ Name: "{app}\Data"; Permissions: users-modify
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\PIL"
 Type: filesandordirs; Name: "{app}\PySide6"
-Type: filesandordirs; Name: "{app}\pymupdf"
 Type: filesandordirs; Name: "{app}\pypdfium2"
 Type: filesandordirs; Name: "{app}\shiboken6"
 Type: files; Name: "{app}\{#MyAppExeName}"
