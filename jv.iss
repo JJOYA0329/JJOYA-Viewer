@@ -59,12 +59,14 @@ Name: "{app}\Data"; Permissions: users-modify
 Type: filesandordirs; Name: "{app}\PIL"
 Type: filesandordirs; Name: "{app}\PySide6"
 Type: filesandordirs; Name: "{app}\pymupdf"
+Type: filesandordirs; Name: "{app}\pypdfium2"
 Type: filesandordirs; Name: "{app}\shiboken6"
 Type: files; Name: "{app}\{#MyAppExeName}"
 
 [Files]
 Source: "jv.dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#MyAppIcon}"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppIcon}"; Tasks: desktopicon

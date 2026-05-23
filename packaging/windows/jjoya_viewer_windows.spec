@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 
 ROOT = Path(SPECPATH).parents[1]
@@ -10,17 +10,21 @@ ROOT = Path(SPECPATH).parents[1]
 hiddenimports = (
     collect_submodules("PIL")
     + collect_submodules("pillow_heif")
-    + [
-        "fitz",
-    ]
+    + collect_submodules("pypdfium2")
+    + collect_submodules("pypdfium2_raw")
 )
 
-datas = collect_data_files("pillow_heif")
+binaries = collect_dynamic_libs("pypdfium2_raw")
+datas = (
+    collect_data_files("pillow_heif")
+    + collect_data_files("pypdfium2")
+    + collect_data_files("pypdfium2_raw")
+)
 
 a = Analysis(
     [str(ROOT / "jv.py")],
     pathex=[str(ROOT)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

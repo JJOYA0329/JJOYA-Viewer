@@ -1,0 +1,27 @@
+JJOYA Viewer Third-Party Notices
+
+This project uses third-party open source components. This file is a practical
+summary for redistribution; the complete license texts shipped inside bundled
+packages remain authoritative.
+
+PySide6 / Qt for Python
+- License: LGPLv3/GPLv3 or Qt Commercial License.
+- Website: https://doc.qt.io/qtforpython-6/
+
+Pillow
+- License: Historical Permission Notice and Disclaimer (HPND).
+- Website: https://python-pillow.org/
+
+pypdfium2 / PDFium
+- pypdfium2 License: Apache-2.0 or BSD-3-Clause.
+- PDFium License: BSD-style license with additional third-party notices.
+- Binary redistributions should include the PDFium and dependency notices
+  shipped with the pypdfium2 package.
+- Website: https://pypi.org/project/pypdfium2/
+
+pillow-heif
+- License terms and bundled codec notices are provided with the package
+  metadata and distribution files.
+- Website: https://pypi.org/project/pillow-heif/
+
+This file is not legal advice.

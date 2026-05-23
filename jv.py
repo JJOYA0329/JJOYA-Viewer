@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, cast
 
 try:
-    import fitz  # PyMuPDF
-    HAS_FITZ = True
+    import pypdfium2 as pdfium
+    HAS_PDFIUM = True
 except Exception:
-    fitz = None
-    HAS_FITZ = False
+    pdfium = None
+    HAS_PDFIUM = False
 
 try:
     from PIL import Image, ImageOps, ImageDraw, ExifTags
@@ -38,7 +38,7 @@ try:
 except Exception:
     HAS_HEIF = False
 
-Fitz = cast(Any, fitz)
+Pdfium = cast(Any, pdfium)
 PILImage = cast(Any, Image)
 PILImageOps = cast(Any, ImageOps)
 PILExifTags = cast(Any, ExifTags)
@@ -88,7 +88,7 @@ except ModuleNotFoundError as e:
     if e.name == "PySide6":
         print(
             "PySide6가 설치되어 있지 않습니다. "
-            "가상환경을 활성화한 뒤 `pip install PySide6 pillow PyMuPDF pillow-heif`를 실행하세요.",
+            "가상환경을 활성화한 뒤 `pip install PySide6 pillow pypdfium2 pillow-heif`를 실행하세요.",
             file=sys.stderr,
         )
     raise
@@ -531,17 +531,6 @@ def pil_to_qimage(img) -> QImage:
     return qimg.copy()
 
 
-def fitz_pixmap_to_qimage(pix) -> QImage:
-    fmt_rgb, fmt_rgba = qimage_formats()
-    if pix.alpha:
-        fmt = fmt_rgba
-        stride = pix.width * 4
-    else:
-        fmt = fmt_rgb
-        stride = pix.width * 3
-    return QImage(pix.samples, pix.width, pix.height, stride, fmt).copy()
-
-
 def pil_lanczos_filter():
     resampling = getattr(PILImage, "Resampling", None)
     return getattr(resampling, "LANCZOS", getattr(PILImage, "LANCZOS", 1))
@@ -856,6 +845,39 @@ class DocumentModel:
         img = PILImageOps.exif_transpose(img)
         return img
 
+    def _open_pdf_document(self, item: PageItem):
+        if not HAS_PDFIUM:
+            raise RuntimeError("pypdfium2가 설치되어 있지 않아 PDF를 열 수 없습니다.")
+        if item.source_type == "zip":
+            return Pdfium.PdfDocument(self.read_bytes(item))
+        return Pdfium.PdfDocument(item.path)
+
+    def _render_pdf_page(self, item: PageItem, scale: Optional[float] = None, max_edge: Optional[int] = None) -> QImage:
+        doc = self._open_pdf_document(item)
+        page = None
+        bitmap = None
+        img = None
+        try:
+            page = doc[item.page_index]
+            render_scale = scale
+            if render_scale is None:
+                width, height = page.get_size()
+                render_scale = min(
+                    max(0.1, float(max_edge or PDF_THUMB_MAX_EDGE) / max(1.0, float(width))),
+                    max(0.1, float(max_edge or PDF_THUMB_MAX_EDGE) / max(1.0, float(height))),
+            )
+            bitmap = page.render(scale=render_scale)
+            img = bitmap.to_pil()
+            return pil_to_qimage(img)
+        finally:
+            for obj in (img, bitmap, page, doc):
+                close = getattr(obj, "close", None)
+                if callable(close):
+                    try:
+                        close()
+                    except Exception:
+                        pass
+
     def render_image(self, index: int) -> QImage:
         item = self.page(index)
         try:
@@ -870,20 +892,7 @@ class DocumentModel:
                 return qimg
 
             if item.kind == "pdf":
-                if not HAS_FITZ:
-                    raise RuntimeError("PyMuPDF가 설치되어 있지 않아 PDF를 열 수 없습니다.")
-                if item.source_type == "zip":
-                    data = self.read_bytes(item)
-                    doc = Fitz.open(stream=data, filetype="pdf")
-                else:
-                    doc = Fitz.open(item.path)
-                try:
-                    page = doc.load_page(item.page_index)
-                    matrix = Fitz.Matrix(PDF_DISPLAY_SCALE, PDF_DISPLAY_SCALE)
-                    pix = page.get_pixmap(matrix=matrix, alpha=False)
-                    return fitz_pixmap_to_qimage(pix)
-                finally:
-                    doc.close()
+                return self._render_pdf_page(item, scale=PDF_DISPLAY_SCALE)
 
             raise RuntimeError(f"지원하지 않는 페이지 형식: {item.kind}")
         except Exception as e:
@@ -904,25 +913,8 @@ class DocumentModel:
                 return qimg
 
             if item.kind == "pdf":
-                if not HAS_FITZ:
-                    raise RuntimeError("PyMuPDF가 없습니다.")
-                if item.source_type == "zip":
-                    data = self.read_bytes(item)
-                    doc = Fitz.open(stream=data, filetype="pdf")
-                else:
-                    doc = Fitz.open(item.path)
-                try:
-                    page = doc.load_page(item.page_index)
-                    rect = page.rect
-                    scale = min(
-                        max(0.1, PDF_THUMB_MAX_EDGE / max(1.0, rect.width)),
-                        max(0.1, PDF_THUMB_MAX_EDGE / max(1.0, rect.height)),
-                    )
-                    pix = page.get_pixmap(matrix=Fitz.Matrix(scale, scale), alpha=False)
-                    qimg = fitz_pixmap_to_qimage(pix)
-                    return qimg.scaled(target_size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-                finally:
-                    doc.close()
+                qimg = self._render_pdf_page(item, max_edge=PDF_THUMB_MAX_EDGE)
+                return qimg.scaled(target_size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
             raise RuntimeError("지원하지 않는 썸네일 형식")
         except Exception as e:
@@ -930,21 +922,21 @@ class DocumentModel:
 
 
 def count_pdf_pages_from_file(path: str) -> int:
-    if not HAS_FITZ:
+    if not HAS_PDFIUM:
         return 0
-    doc = Fitz.open(path)
+    doc = Pdfium.PdfDocument(path)
     try:
-        return doc.page_count
+        return len(doc)
     finally:
         doc.close()
 
 
 def count_pdf_pages_from_bytes(data: bytes) -> int:
-    if not HAS_FITZ:
+    if not HAS_PDFIUM:
         return 0
-    doc = Fitz.open(stream=data, filetype="pdf")
+    doc = Pdfium.PdfDocument(data)
     try:
-        return doc.page_count
+        return len(doc)
     finally:
         doc.close()
 
@@ -2571,8 +2563,8 @@ class MainWindow(QMainWindow):
                 "Main third-party components:\n"
                 "- PySide6 / Qt for Python: LGPLv3/GPLv3 or Qt Commercial License.\n"
                 "- Pillow: Historical Permission Notice and Disclaimer (HPND).\n"
-                "- PyMuPDF / MuPDF: GNU AGPLv3 or Artifex Commercial License. Distribution with PyMuPDF may require making the corresponding application source code available under AGPL-compatible terms.\n"
-                "- pillow-heif / HEIF support: license terms depend on the bundled package and codec components; keep their notices with installer releases.\n\n"
+                "- pypdfium2 / PDFium: Apache-2.0 or BSD-3-Clause for pypdfium2; PDFium uses a BSD-style license and includes additional third-party notices that must be shipped with binary redistributions.\n"
+                "- pillow-heif / HEIF support: follow the license metadata and bundled codec notices shipped with the package.\n\n"
                 "This notice is a practical summary for users and distributors, not legal advice."
             )
 
@@ -2583,8 +2575,8 @@ class MainWindow(QMainWindow):
             "주요 외부 구성 요소:\n"
             "- PySide6 / Qt for Python: LGPLv3/GPLv3 또는 Qt 상용 라이선스.\n"
             "- Pillow: Historical Permission Notice and Disclaimer (HPND).\n"
-            "- PyMuPDF / MuPDF: GNU AGPLv3 또는 Artifex 상용 라이선스. PyMuPDF를 포함해 배포하는 경우 AGPL 조건에 따라 앱의 대응 소스 코드를 제공해야 할 수 있습니다.\n"
-            "- pillow-heif / HEIF 지원: 포함된 패키지와 코덱 구성 요소에 따라 라이선스 조건이 달라질 수 있으므로 설치 파일 배포 시 관련 고지를 함께 보관하세요.\n\n"
+            "- pypdfium2 / PDFium: pypdfium2는 Apache-2.0 또는 BSD-3-Clause, PDFium은 BSD 스타일 라이선스입니다. PDFium에 포함된 제3자 고지는 바이너리 배포물에 함께 포함해야 합니다.\n"
+            "- pillow-heif / HEIF 지원: 패키지 라이선스 메타데이터와 함께 배포되는 코덱 고지를 따르세요.\n\n"
             "이 안내는 사용자와 배포자를 위한 실무 요약이며 법률 자문은 아닙니다."
         )
 
@@ -3590,8 +3582,8 @@ def check_runtime_dependencies(parent=None) -> bool:
     missing = []
     if not HAS_PIL:
         missing.append("Pillow")
-    if not HAS_FITZ:
-        missing.append("PyMuPDF")
+    if not HAS_PDFIUM:
+        missing.append("pypdfium2")
     if missing:
         QMessageBox.critical(
             parent,
@@ -3599,7 +3591,7 @@ def check_runtime_dependencies(parent=None) -> bool:
             "다음 패키지가 필요합니다.\n\n"
             + "\n".join(f"- {x}" for x in missing)
             + "\n\n설치 예:\n"
-            + "pip install PySide6 pillow PyMuPDF pillow-heif",
+            + "pip install PySide6 pillow pypdfium2 pillow-heif",
         )
         return False
     return True
