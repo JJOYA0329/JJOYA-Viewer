@@ -127,6 +127,7 @@ TEXT = {
         "recent": "최근 파일",
         "image_info": "이미지 정보 / EXIF",
         "shortcuts": "단축키",
+        "license_info": "저작권 / 라이선스",
         "reset_settings": "설정 초기화",
         "worship_timer": "시계 / 타이머",
         "timer_start": "시작",
@@ -224,6 +225,7 @@ TEXT = {
         "recent": "Recent",
         "image_info": "Image Info / EXIF",
         "shortcuts": "Shortcuts",
+        "license_info": "Copyright / Licenses",
         "reset_settings": "Reset Settings",
         "worship_timer": "Clock / Timer",
         "timer_start": "Start",
@@ -1907,6 +1909,7 @@ class MainWindow(QMainWindow):
         self.recent_menu.setTitle(self._t("recent"))
         self.image_info_action.setText(self._t("image_info"))
         self.shortcuts_action.setText(self._t("shortcuts"))
+        self.license_info_action.setText(self._t("license_info"))
         self.reset_settings_action.setText(self._t("reset_settings"))
         self.worship_timer_action.setText(self._t("worship_timer"))
         self.fullscreen_action.setText(self._t("fullscreen"))
@@ -2037,6 +2040,7 @@ class MainWindow(QMainWindow):
         self.recent_menu = QMenu(self)
         self.image_info_action = QAction(self)
         self.shortcuts_action = QAction(self)
+        self.license_info_action = QAction(self)
         self.reset_settings_action = QAction(self)
         self.worship_timer_action = QAction(self)
         self.worship_timer_action.setCheckable(True)
@@ -2109,6 +2113,7 @@ class MainWindow(QMainWindow):
 
         self.help_menu = self.menuBar().addMenu("")
         self.help_menu.addAction(self.shortcuts_action)
+        self.help_menu.addAction(self.license_info_action)
 
         self._apply_language()
 
@@ -2143,6 +2148,7 @@ class MainWindow(QMainWindow):
         self.slideshow_action.triggered.connect(lambda checked: self._set_slideshow_running(checked))
         self.image_info_action.triggered.connect(self.show_image_info)
         self.shortcuts_action.triggered.connect(self.show_shortcuts_help)
+        self.license_info_action.triggered.connect(self.show_license_info)
         self.reset_settings_action.triggered.connect(self.reset_settings)
         self.worship_timer_action.triggered.connect(lambda checked: self._set_worship_timer_visible(checked))
         self.fullscreen_action.triggered.connect(self.toggle_fullscreen)
@@ -2546,6 +2552,86 @@ class MainWindow(QMainWindow):
 
         scroll.setWidget(content)
         root.addWidget(scroll)
+
+        close_button = QPushButton(self._t("close"))
+        close_button.clicked.connect(dialog.accept)
+        button_row = QHBoxLayout()
+        button_row.addStretch(1)
+        button_row.addWidget(close_button)
+        root.addLayout(button_row)
+
+        dialog.exec()
+
+    def _license_info_text(self) -> str:
+        if self.language == "en":
+            return (
+                f"{APP_NAME} {APP_VERSION}\n"
+                "Copyright (c) 2026 JJOYA. All rights reserved unless a separate project license says otherwise.\n\n"
+                "This application uses open source components. When distributing source code or installer builds, keep the relevant license notices with the project or release.\n\n"
+                "Main third-party components:\n"
+                "- PySide6 / Qt for Python: LGPLv3/GPLv3 or Qt Commercial License.\n"
+                "- Pillow: Historical Permission Notice and Disclaimer (HPND).\n"
+                "- PyMuPDF / MuPDF: GNU AGPLv3 or Artifex Commercial License. Distribution with PyMuPDF may require making the corresponding application source code available under AGPL-compatible terms.\n"
+                "- pillow-heif / HEIF support: license terms depend on the bundled package and codec components; keep their notices with installer releases.\n\n"
+                "This notice is a practical summary for users and distributors, not legal advice."
+            )
+
+        return (
+            f"{APP_NAME} {APP_VERSION}\n"
+            "Copyright (c) 2026 JJOYA. 별도 프로젝트 라이선스가 제공되지 않는 한 저작권은 제작자에게 있습니다.\n\n"
+            "이 앱은 오픈소스 구성 요소를 사용합니다. 소스 코드나 설치 파일을 배포할 때는 관련 라이선스 고지를 저장소 또는 릴리스에 함께 남겨야 합니다.\n\n"
+            "주요 외부 구성 요소:\n"
+            "- PySide6 / Qt for Python: LGPLv3/GPLv3 또는 Qt 상용 라이선스.\n"
+            "- Pillow: Historical Permission Notice and Disclaimer (HPND).\n"
+            "- PyMuPDF / MuPDF: GNU AGPLv3 또는 Artifex 상용 라이선스. PyMuPDF를 포함해 배포하는 경우 AGPL 조건에 따라 앱의 대응 소스 코드를 제공해야 할 수 있습니다.\n"
+            "- pillow-heif / HEIF 지원: 포함된 패키지와 코덱 구성 요소에 따라 라이선스 조건이 달라질 수 있으므로 설치 파일 배포 시 관련 고지를 함께 보관하세요.\n\n"
+            "이 안내는 사용자와 배포자를 위한 실무 요약이며 법률 자문은 아닙니다."
+        )
+
+    def show_license_info(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self._t("license_info"))
+        dialog.setModal(True)
+        dialog.resize(660, 520)
+        dialog.setStyleSheet(
+            """
+            QDialog {
+                background: #1b1b1b;
+                color: #eeeeee;
+            }
+            QLabel#LicenseTitle {
+                color: #ffffff;
+                font-size: 20px;
+                font-weight: 700;
+            }
+            QTextEdit#LicenseText {
+                color: #eeeeee;
+                background: #141414;
+                border: 1px solid #3a3a3a;
+                border-radius: 4px;
+                padding: 10px;
+                selection-background-color: #005a9e;
+            }
+            QPushButton {
+                min-width: 76px;
+                padding: 6px 12px;
+            }
+            """
+        )
+
+        root = QVBoxLayout(dialog)
+        root.setContentsMargins(22, 18, 22, 18)
+        root.setSpacing(14)
+
+        title = QLabel(self._t("license_info"))
+        title.setObjectName("LicenseTitle")
+        root.addWidget(title)
+
+        text_view = QTextEdit(dialog)
+        text_view.setObjectName("LicenseText")
+        text_view.setReadOnly(True)
+        text_view.setPlainText(self._license_info_text())
+        root.addWidget(text_view, 1)
 
         close_button = QPushButton(self._t("close"))
         close_button.clicked.connect(dialog.accept)
